@@ -16,9 +16,16 @@ from rest_framework.views import APIView
 from accounts.permissions import IsStoreAdminOrSuperAdmin, resolve_authorized_store_ids
 from audit.models import log_audit
 from cash_register.models import CashRegisterSession
+from inventory.advanced_views import deduct_lots_fefo
 from inventory.models import InventoryMovement, StoreStock
 from products.models import Product
-from sales.models import Sale, SaleItem
+from sales.models import (
+    Customer,
+    CustomerPointsLog,
+    Sale,
+    SaleItem,
+    SalePayment,
+)
 from stores.models import Store, SystemSettings
 
 
@@ -39,11 +46,22 @@ class SaleItemSerializer(serializers.ModelSerializer):
         ]
 
 
+class SalePaymentSerializer(serializers.ModelSerializer):
+    method_display = serializers.CharField(source="get_method_display", read_only=True)
+
+    class Meta:
+        model = SalePayment
+        fields = ["id", "method", "method_display", "amount"]
+
+
 class SaleSerializer(serializers.ModelSerializer):
     store_code = serializers.CharField(source="store.code", read_only=True)
     store_name = serializers.CharField(source="store.name", read_only=True)
     cashier_name = serializers.CharField(
         source="cashier.username", default="Histórico", read_only=True
+    )
+    customer_name = serializers.CharField(
+        source="customer.name", default=None, read_only=True
     )
     payment_method_display = serializers.CharField(
         source="get_payment_method_display", read_only=True
@@ -51,6 +69,7 @@ class SaleSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     source_display = serializers.CharField(source="get_source_display", read_only=True)
     items = SaleItemSerializer(many=True, read_only=True)
+    payments = SalePaymentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Sale
@@ -63,6 +82,10 @@ class SaleSerializer(serializers.ModelSerializer):
             "cash_session",
             "cashier",
             "cashier_name",
+            "customer",
+            "customer_name",
+            "points_earned",
+            "points_redeemed",
             "source",
             "source_display",
             "status",
@@ -77,6 +100,7 @@ class SaleSerializer(serializers.ModelSerializer):
             "void_reason",
             "sold_at",
             "items",
+            "payments",
         ]
 
 
@@ -104,6 +128,7 @@ class CreatePosSaleView(APIView):
             Sale.PaymentMethod.CASH,
             Sale.PaymentMethod.CARD,
             Sale.PaymentMethod.TRANSFER,
+            Sale.PaymentMethod.MIXED,
         ):
             return Response(
                 {"detail": "Método de pago inválido."},
@@ -233,13 +258,78 @@ class CreatePosSaleView(APIView):
                         status=status.HTTP_403_FORBIDDEN,
                     )
 
-            total = (subtotal - discount_amount).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
+            # Cliente opcional y canje de puntos (si fidelización está activa)
+            customer = None
+            customer_id = request.data.get("customer_id")
+            if customer_id:
+                customer = Customer.objects.select_for_update().filter(
+                    pk=customer_id, is_active=True
+                ).first()
+                if not customer:
+                    return Response(
+                        {"detail": "Cliente no encontrado o inactivo."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            points_redeemed = Decimal("0.00")
+            points_discount = Decimal("0.00")
+            raw_redeem = request.data.get("redeem_points")
+            if customer and settings_obj.loyalty_enabled and raw_redeem not in (None, "", 0, "0"):
+                try:
+                    points_redeemed = Decimal(str(raw_redeem)).quantize(Decimal("0.01"))
+                except (InvalidOperation, ValueError):
+                    return Response({"detail": "Puntos a canjear inválidos."}, status=status.HTTP_400_BAD_REQUEST)
+                if points_redeemed < 0 or points_redeemed > customer.points_balance:
+                    return Response(
+                        {"detail": f"Puntos insuficientes (saldo: {customer.points_balance})."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                points_discount = (
+                    points_redeemed * settings_obj.loyalty_point_value_usd
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+            effective_discount = min(subtotal, (discount_amount + points_discount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            total = max(
+                Decimal("0.00"),
+                (subtotal - effective_discount).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                ),
             )
 
             amount_received = None
             change_given = None
-            if payment_method == Sale.PaymentMethod.CASH:
+            mixed_payments_clean: list[tuple[str, Decimal]] = []
+
+            if payment_method == Sale.PaymentMethod.MIXED:
+                raw_payments = request.data.get("payments") or []
+                if not isinstance(raw_payments, list) or len(raw_payments) < 1:
+                    return Response(
+                        {"detail": "Debes indicar el desglose de pagos para pago mixto."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                paid_sum = Decimal("0.00")
+                for rp in raw_payments:
+                    m = rp.get("method")
+                    if m not in (
+                        SalePayment.Method.CASH,
+                        SalePayment.Method.CARD,
+                        SalePayment.Method.TRANSFER,
+                    ):
+                        return Response({"detail": "Método inválido en pago mixto."}, status=status.HTTP_400_BAD_REQUEST)
+                    try:
+                        amt = Decimal(str(rp.get("amount", "0"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    except (InvalidOperation, ValueError):
+                        return Response({"detail": "Monto inválido en pago mixto."}, status=status.HTTP_400_BAD_REQUEST)
+                    if amt <= 0:
+                        continue
+                    mixed_payments_clean.append((m, amt))
+                    paid_sum += amt
+                if paid_sum != total:
+                    return Response(
+                        {"detail": f"La suma del pago mixto (${paid_sum}) debe coincidir exactamente con el total (${total})."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            elif payment_method == Sale.PaymentMethod.CASH:
                 try:
                     amount_received = Decimal(str(request.data.get("amount_received", "")))
                 except (InvalidOperation, ValueError):
@@ -256,6 +346,12 @@ class CreatePosSaleView(APIView):
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
 
+            points_earned = Decimal("0.00")
+            if customer and settings_obj.loyalty_enabled and total > 0:
+                points_earned = (
+                    total * settings_obj.loyalty_points_per_usd
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
             now = timezone.now()
             ticket_number = f"POS-{store.code}-{now.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4].upper()}"
             sale = Sale.objects.create(
@@ -264,18 +360,64 @@ class CreatePosSaleView(APIView):
                 store=store,
                 cash_session=cash_session,
                 cashier=request.user,
+                customer=customer,
+                points_earned=points_earned,
+                points_redeemed=points_redeemed,
                 source=Sale.Source.POS,
                 status=Sale.Status.COMPLETED,
                 payment_method=payment_method,
                 subtotal=subtotal,
-                discount_amount=discount_amount,
+                discount_amount=effective_discount,
                 total=total,
                 amount_received=amount_received,
                 change_given=change_given,
                 sold_at=now,
             )
 
+            if payment_method == Sale.PaymentMethod.MIXED:
+                for m, amt in mixed_payments_clean:
+                    SalePayment.objects.create(sale=sale, method=m, amount=amt)
+            else:
+                SalePayment.objects.create(sale=sale, method=payment_method, amount=total)
+
+            if customer and settings_obj.loyalty_enabled:
+                if points_redeemed > 0:
+                    customer.points_balance -= points_redeemed
+                    CustomerPointsLog.objects.create(
+                        customer=customer,
+                        sale=sale,
+                        event_type=CustomerPointsLog.EventType.REDEEM,
+                        points=-points_redeemed,
+                        description=f"Canje en venta {ticket_number} (-${points_discount})",
+                    )
+                if points_earned > 0:
+                    customer.points_balance += points_earned
+                    CustomerPointsLog.objects.create(
+                        customer=customer,
+                        sale=sale,
+                        event_type=CustomerPointsLog.EventType.EARN,
+                        points=points_earned,
+                        description=f"Acumulados en venta {ticket_number}",
+                    )
+                customer.save(update_fields=["points_balance", "updated_at"])
+
             for product, stock, qty, unit_price, line_total in prepared_items:
+                # Descuento FEFO en lotes si el producto maneja lotes activos
+                lot_err = deduct_lots_fefo(
+                    store.id,
+                    product.id,
+                    qty,
+                    allow_expired=settings_obj.allow_expired_sale,
+                )
+                if lot_err == "EXPIRED_BLOCK":
+                    transaction.set_rollback(True)
+                    return Response(
+                        {
+                            "detail": f"Venta bloqueada: {product.name} tiene lotes vencidos y no hay suficientes lotes vigentes."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
                 SaleItem.objects.create(
                     sale=sale,
                     product=product,
@@ -315,8 +457,8 @@ def _filtered_sales_queryset(request):
         request.user, request.query_params.get("store_id")
     )
     qs = (
-        Sale.objects.select_related("store", "cashier")
-        .prefetch_related("items__product")
+        Sale.objects.select_related("store", "cashier", "customer")
+        .prefetch_related("items__product", "payments")
         .filter(store_id__in=store_ids)
     )
     if request.user.is_cashier:

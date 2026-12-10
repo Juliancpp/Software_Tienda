@@ -1,6 +1,15 @@
-# POS Manager
+# POS Manager V3.0
 
-Sistema web integral de Punto de Venta (POS), gestión de inventario multitienda y análisis comercial para pequeñas tiendas y micromercados (USD · zona horaria `America/Guayaquil`).
+Sistema web integral de Punto de Venta (POS), inteligencia comercial, finanzas, abastecimiento e inventario multitienda para tiendas y micromercados (USD · zona horaria `America/Guayaquil`).
+
+## Módulos principales (V3.0)
+- **Operaciones POS**: Escáner USB de código de barras, promociones, pagos mixtos, ventas suspendidas, devoluciones parciales/totales (reingreso o merma), comprobantes térmicos 58mm/80mm + PDF no fiscal, caja y clientes frecuentes (LOPDP) con puntos.
+- **Inteligencia Comercial**: Dashboard personalizable con resumen ejecutivo por reglas, Inteligencia de demanda con validación temporal y pedidos pendientes, clasificación ABC-XYZ, inventario estancado, productos comprados juntos (POS), mapa de calor horario y simulador/optimización de márgenes.
+- **Finanzas**: Gastos operativos con proyección de recurrentes, Estado de resultados simplificado con gráfico waterfall, Punto de equilibrio con simulador y Metas comerciales.
+- **Abastecimiento e Inventario Avanzado**: Comparador multiproveedor, Órdenes de compra (PDF), recepciones parciales/totales idempotentes, evaluación de proveedores, lotes/caducidad (FEFO), mermas atómicas, conteos físicos con conciliación concurrente y transferencias entre tiendas.
+- **Centro de Alertas, Reportes y Continuidad**: Alertas deduplicadas, buscador global `Ctrl+K`, modo claro/oscuro/sistema, exportación PDF/Excel/CSV de 14 reportes y respaldos PostgreSQL (`backup_database`).
+
+Consulta [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md) para actualizar instalaciones existentes en Fedora Linux o Windows sin pérdida de datos.
 
 ## Stack tecnológico
 
@@ -61,10 +70,16 @@ sudo dnf install -y python3 python3-pip python3-devel gcc postgresql-libs nodejs
    ```
    Abrir `http://localhost:5173`.
 
-## Comandos de pruebas
+## Comandos de pruebas y diagnóstico
 
 ```bash
 cd backend
 DJANGO_USE_SQLITE=True python manage.py test tests
+# O solo la suite V3.0:
+DJANGO_USE_SQLITE=True python manage.py test tests.test_v3_enterprise
+# Diagnóstico de solo lectura de predicción de demanda:
+python manage.py audit_demand_forecast --store T01 --horizon weekly --reference-date 2026-11-30
+# Respaldo PostgreSQL seguro:
+python manage.py backup_database
 ```
 *(O contra PostgreSQL omitiendo `DJANGO_USE_SQLITE=True`).*

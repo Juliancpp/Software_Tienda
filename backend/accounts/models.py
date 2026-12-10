@@ -21,6 +21,11 @@ class User(AbstractUser):
         related_name="employees",
         verbose_name="Tiendas asignadas",
     )
+    ui_preferences = models.JSONField(
+        "Preferencias de interfaz",
+        default=dict,
+        blank=True,
+    )
 
     class Meta:
         ordering = ["username"]

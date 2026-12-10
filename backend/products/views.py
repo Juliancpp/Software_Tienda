@@ -283,3 +283,72 @@ class PosCatalogView(APIView):
                 }
             )
         return Response(result)
+
+
+class MarginOptimizationView(APIView):
+    """Detección de productos bajo costo, bajo objetivo y precios sugeridos."""
+
+    permission_classes = [IsStoreAdminOrSuperAdmin]
+
+    def get(self, request):
+        from analytics.product_intelligence import compute_margin_optimization
+
+        store_ids = resolve_authorized_store_ids(
+            request.user, request.query_params.get("store_id")
+        )
+        return Response(compute_margin_optimization(store_ids))
+
+
+class ApplySimulatedPriceView(APIView):
+    """Aplica un nuevo precio/costo tras confirmación explícita del administrador y registra historial."""
+
+    permission_classes = [IsStoreAdminOrSuperAdmin]
+
+    def post(self, request, pk):
+        product = generics.get_object_or_404(Product, pk=pk)
+        if not request.data.get("confirm"):
+            return Response(
+                {"detail": "Se requiere confirmación explícita (confirm=true) para aplicar cambios de precio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reason = str(request.data.get("reason", "")).strip() or "Ajuste desde simulador de precios"
+        try:
+            new_price = Decimal(str(request.data.get("sale_price", product.sale_price)))
+            new_cost = Decimal(str(request.data.get("cost_price", product.cost_price)))
+        except (InvalidOperation, ValueError):
+            return Response(
+                {"detail": "Precio o costo inválido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if new_price <= 0 or new_cost < 0:
+            return Response(
+                {"detail": "El precio de venta debe ser > 0 y el costo >= 0."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            old_cost = product.cost_price
+            old_price = product.sale_price
+            product.sale_price = new_price.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            product.cost_price = new_cost.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            product.save(update_fields=["sale_price", "cost_price", "updated_at"])
+
+            PriceHistory.objects.create(
+                product=product,
+                old_cost=old_cost,
+                new_cost=product.cost_price,
+                old_price=old_price,
+                new_price=product.sale_price,
+                changed_by=request.user,
+                reason=reason[:255],
+            )
+            log_audit(
+                user=request.user,
+                action="price_change",
+                entity_type="Product",
+                entity_id=str(product.id),
+                description=f"Precio aplicado desde simulador en {product.sku}: ${old_price} -> ${product.sale_price} (costo ${old_cost} -> ${product.cost_price}). {reason}",
+                previous_data={"sale_price": str(old_price), "cost_price": str(old_cost)},
+                new_data={"sale_price": str(product.sale_price), "cost_price": str(product.cost_price)},
+            )
+        return Response(ProductAdminSerializer(product).data)

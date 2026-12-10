@@ -7,6 +7,13 @@ from django.utils.text import slugify
 class Category(models.Model):
     name = models.CharField("Nombre", max_length=100, unique=True)
     slug = models.SlugField(max_length=120, unique=True, blank=True)
+    target_gross_margin_pct = models.DecimalField(
+        "Margen bruto objetivo (%)",
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -36,6 +43,16 @@ class Product(models.Model):
         Category, on_delete=models.PROTECT, related_name="products"
     )
     unit = models.CharField("Unidad de medida", max_length=40, default="unidad")
+    replenishment_unit = models.CharField(
+        "Unidad comercial de reposición",
+        max_length=40,
+        blank=True,
+        default="",
+        help_text="Opcional: ej. botella, paquete, unidad, kg. No altera registros históricos.",
+    )
+    allow_fractional_purchase = models.BooleanField(
+        "Permitir compra fraccionada (peso/volumen a granel)", default=False
+    )
     units_per_box = models.PositiveIntegerField("Unidades por caja", default=1)
     supplier = models.ForeignKey(
         "suppliers.Supplier",
@@ -51,6 +68,14 @@ class Product(models.Model):
         "Precio de venta (USD)", max_digits=12, decimal_places=4, default=Decimal("0.0000")
     )
     is_perishable = models.BooleanField("Perecible", default=False)
+    track_lots = models.BooleanField("Control opcional por lotes/caducidad", default=False)
+    target_gross_margin_pct = models.DecimalField(
+        "Margen bruto objetivo (%)",
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
     is_favorite = models.BooleanField("Favorito en POS", default=False)
     image_url = models.CharField("URL de imagen", max_length=255, blank=True, default="")
     is_active = models.BooleanField("Activo", default=True)

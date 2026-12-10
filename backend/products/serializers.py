@@ -5,7 +5,7 @@ from products.models import Category, PriceHistory, Product, StoreProductPrice
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name", "slug"]
+        fields = ["id", "name", "slug", "target_gross_margin_pct"]
         read_only_fields = ["slug"]
 
 
@@ -23,9 +23,12 @@ class ProductCashierSerializer(serializers.ModelSerializer):
             "category",
             "category_name",
             "unit",
+            "replenishment_unit",
+            "allow_fractional_purchase",
             "units_per_box",
             "sale_price",
             "is_perishable",
+            "track_lots",
             "is_favorite",
             "image_url",
             "is_active",
@@ -56,6 +59,8 @@ class ProductAdminSerializer(serializers.ModelSerializer):
             "category",
             "category_name",
             "unit",
+            "replenishment_unit",
+            "allow_fractional_purchase",
             "units_per_box",
             "supplier",
             "supplier_name",
@@ -65,6 +70,8 @@ class ProductAdminSerializer(serializers.ModelSerializer):
             "gross_margin_pct",
             "markup_pct",
             "is_perishable",
+            "track_lots",
+            "target_gross_margin_pct",
             "is_favorite",
             "image_url",
             "is_active",

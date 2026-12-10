@@ -14,6 +14,13 @@ class AuditLog(models.Model):
         USER_CHANGE = "user_change", "Gestión de usuario"
         SETTINGS_CHANGE = "settings_change", "Cambio de configuración"
         EXCEL_IMPORT = "excel_import", "Importación de Excel"
+        EXPENSE_CHANGE = "expense_change", "Gestión de gasto"
+        PURCHASE_ORDER = "purchase_order", "Orden de compra"
+        PURCHASE_RECEIPT = "purchase_receipt", "Recepción de mercadería"
+        STOCK_TRANSFER = "stock_transfer", "Transferencia entre tiendas"
+        SHRINKAGE = "shrinkage", "Registro de merma"
+        PHYSICAL_COUNT = "physical_count", "Conteo físico"
+        BACKUP = "backup", "Respaldo de base de datos"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -7,6 +7,7 @@ from accounts.views import (
     UserChangePasswordView,
     UserDetailView,
     UserListCreateView,
+    UserPreferencesView,
 )
 
 urlpatterns = [
@@ -14,6 +15,7 @@ urlpatterns = [
     path("login/", LoginView.as_view(), name="auth-login"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
+    path("preferences/", UserPreferencesView.as_view(), name="auth-preferences"),
     path("users/", UserListCreateView.as_view(), name="user-list-create"),
     path("users/<int:pk>/", UserDetailView.as_view(), name="user-detail"),
     path(

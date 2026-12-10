@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useState } from "react";
-import { CheckCircle2, AlertCircle, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { LAYERS } from "@/lib/layers";
 
-type ToastType = "success" | "error";
+type ToastType = "success" | "error" | "info";
 
 interface ToastItem {
   id: number;
@@ -29,25 +30,31 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print">
+      <div
+        className={`fixed bottom-4 right-4 ${LAYERS.toast} flex flex-col gap-2 max-w-sm no-print`}
+      >
         {items.map((item) => (
           <div
             key={item.id}
-            className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-sm shadow-lg transition-all ${
+            className={`animate-fade-in flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-lg ${
               item.type === "error"
                 ? "border-red-200 bg-white text-red-700"
+                : item.type === "info"
+                ? "border-sky-200 bg-white text-slate-800"
                 : "border-emerald-200 bg-white text-slate-800"
             }`}
           >
             {item.type === "error" ? (
               <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
+            ) : item.type === "info" ? (
+              <Info className="h-4 w-4 text-sky-600 shrink-0" />
             ) : (
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             )}
-            <span className="flex-1">{item.message}</span>
+            <span className="flex-1 text-xs font-medium">{item.message}</span>
             <button
               onClick={() => setItems((prev) => prev.filter((t) => t.id !== item.id))}
-              className="text-slate-400 hover:text-slate-600"
+              className="text-slate-400 hover:text-slate-600 transition-colors"
               aria-label="Cerrar notificación"
             >
               <X className="h-3.5 w-3.5" />

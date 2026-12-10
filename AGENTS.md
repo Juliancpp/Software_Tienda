@@ -12,10 +12,12 @@ Monolito modular Django + DRF (`backend/`) y SPA React + TypeScript + Vite (`fro
 - `backend/products/`: `Category`, `Product`, `StoreProductPrice`, `PriceHistory`.
 - `backend/inventory/`: `StoreStock`, `InventoryMovement`, `StockoutRecord`, comando `import_excel_pilot`.
 - `backend/cash_register/`: `CashRegisterSession`, `CashMovement`.
-- `backend/sales/`: `Sale`, `SaleItem`.
-- `backend/analytics/`: KPIs de dashboard y pronóstico simple por medias móviles.
+- `backend/sales/`: `Sale`, `SaleItem`, `SalePayment`, `Customer`, `CustomerPointsLog`, `Promotion`, `SuspendedSale`, `SaleReturn`, `SaleReturnItem`.
+- `backend/finance/`: `Expense`, `CommercialGoal`, `SmartAlert`, `BackupRecord`, estado de resultados, punto de equilibrio y generador PDF puro Python.
+- `backend/purchasing/`: `SupplierProduct`, `SupplierCostHistory`, `PurchaseOrder`, `PurchaseReceipt`, comparador y evaluación de proveedores.
+- `backend/analytics/`: KPIs de dashboard, motor estadístico de demanda, ABC-XYZ, inventario estancado, market basket/heatmap POS-only, búsqueda global y centro de reportes.
 - `backend/audit/`: `AuditLog` y `log_audit()`.
-- `backend/tests/`: pruebas de lógica comercial.
+- `backend/tests/`: pruebas de lógica comercial (V1, V2/V2.1 y `test_v3_enterprise.py`).
 
 ## Reglas de negocio y seguridad
 1. **Valores monetarios**: usar siempre `Decimal` / `DecimalField`. Prohibido `float` en cálculos financieros.

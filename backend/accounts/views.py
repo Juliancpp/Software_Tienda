@@ -52,9 +52,48 @@ class MeView(APIView):
             "primary_color": settings_obj.primary_color,
             "logo_url": settings_obj.logo_url,
             "receipt_footer_note": settings_obj.receipt_footer_note,
+            "receipt_paper_width": getattr(settings_obj, "receipt_paper_width", "80mm"),
+            "business_phone": getattr(settings_obj, "business_phone", ""),
+            "business_address": getattr(settings_obj, "business_address", ""),
             "max_cashier_discount_pct": str(settings_obj.max_cashier_discount_pct),
+            "loyalty_enabled": getattr(settings_obj, "loyalty_enabled", False),
+            "loyalty_points_per_usd": str(getattr(settings_obj, "loyalty_points_per_usd", "1.00")),
+            "loyalty_point_value_usd": str(getattr(settings_obj, "loyalty_point_value_usd", "0.05")),
         }
         return Response(data)
+
+
+class UserPreferencesView(APIView):
+    """Guarda preferencias visuales y de dashboard por usuario (tema, orden, widgets)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"ui_preferences": request.user.ui_preferences or {}})
+
+    def patch(self, request):
+        incoming = request.data.get("ui_preferences", request.data)
+        if not isinstance(incoming, dict):
+            return Response(
+                {"detail": "Las preferencias deben enviarse como un objeto JSON."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        current = dict(request.user.ui_preferences or {})
+        allowed_keys = {
+            "theme",
+            "dashboard_hidden_kpis",
+            "dashboard_hidden_charts",
+            "dashboard_kpi_order",
+            "dashboard_default_preset",
+            "dashboard_default_store_id",
+            "sidebar_collapsed_groups",
+        }
+        for k, v in incoming.items():
+            if k in allowed_keys:
+                current[k] = v
+        request.user.ui_preferences = current
+        request.user.save(update_fields=["ui_preferences"])
+        return Response({"ui_preferences": current})
 
 
 class UserListCreateView(generics.ListCreateAPIView):

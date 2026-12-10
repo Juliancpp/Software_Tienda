@@ -17,7 +17,13 @@ export interface BrandConfig {
   primary_color: string;
   logo_url: string;
   receipt_footer_note: string;
+  receipt_paper_width?: "58mm" | "80mm";
+  business_phone?: string;
+  business_address?: string;
   max_cashier_discount_pct: string;
+  loyalty_enabled?: boolean;
+  loyalty_points_per_usd?: string;
+  loyalty_point_value_usd?: string;
 }
 
 export interface User {
@@ -33,6 +39,7 @@ export interface User {
   is_store_admin: boolean;
   is_cashier: boolean;
   assigned_stores: Store[];
+  ui_preferences?: Record<string, unknown>;
   brand?: BrandConfig;
 }
 
@@ -76,8 +83,13 @@ export interface Sale {
   source_display: string;
   status: "completed" | "voided" | "returned";
   status_display: string;
-  payment_method: "cash" | "card" | "transfer" | "historical";
+  payment_method: "cash" | "card" | "transfer" | "mixed" | "historical";
   payment_method_display: string;
+  customer?: number | null;
+  customer_name?: string | null;
+  points_earned?: string;
+  points_redeemed?: string;
+  payments?: { id: number; method: string; method_display: string; amount: string }[];
   subtotal: string;
   discount_amount: string;
   total: string;

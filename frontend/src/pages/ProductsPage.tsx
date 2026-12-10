@@ -26,6 +26,8 @@ interface ProductAdmin {
   category: number;
   category_name: string;
   unit: string;
+  replenishment_unit: string;
+  allow_fractional_purchase: boolean;
   units_per_box: number;
   supplier: number | null;
   supplier_name: string;
@@ -177,6 +179,8 @@ export function ProductsPage() {
               name: "",
               category: categories[0]?.id,
               unit: "unidad",
+              replenishment_unit: "",
+              allow_fractional_purchase: false,
               units_per_box: 1,
               cost_price: "0.00",
               sale_price: "0.00",
@@ -360,7 +364,7 @@ export function ProductsPage() {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="text-xs font-medium text-slate-700">Unidad</label>
+                  <label className="text-xs font-medium text-slate-700">Unidad catálogo</label>
                   <input
                     required
                     value={editing.unit || "unidad"}
@@ -392,6 +396,38 @@ export function ProductsPage() {
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5">
+                <div>
+                  <label className="text-xs font-medium text-slate-700">
+                    Unidad comercial de reposición (opcional)
+                  </label>
+                  <input
+                    value={editing.replenishment_unit || ""}
+                    onChange={(e) =>
+                      setEditing({ ...editing, replenishment_unit: e.target.value })
+                    }
+                    placeholder="Ej. botella, paquete, unidad"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <p className="mt-0.5 text-[10px] text-slate-500">
+                    Útil si el catálogo indica contenido (litro/gramo) pero se compra por envase. No altera historial.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-3 sm:pt-5">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.allow_fractional_purchase)}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        allow_fractional_purchase: e.target.checked,
+                      })
+                    }
+                  />
+                  Permitir compra fraccionada (venta a granel / peso)
+                </label>
               </div>
 
               {/* Cálculo en vivo de ganancia, margen y markup */}

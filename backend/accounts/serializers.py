@@ -31,6 +31,7 @@ class UserMeSerializer(serializers.ModelSerializer):
             "is_store_admin",
             "is_cashier",
             "assigned_stores",
+            "ui_preferences",
         ]
 
 
